@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Algorithm Visualizer</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 20px; }
+    .app { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 18px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #475569; }
+    select, input[type="number"], button { height: 36px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 14px; background: #fff; }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .hidden { display: none; }
+
+    .bars { height: 300px; display: flex; align-items: flex-end; gap: 4px; padding-top: 24px; }
+    .bar-wrap { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+    .bar-num { font-size: 11px; color: #64748b; margin-bottom: 3px; }
+    .bar { width: 100%; border-radius: 4px 4px 0 0; background: #3b82f6; transition: height 0.1s, background 0.1s; }
+    .compare { background: #f59e0b; }
+    .swap { background: #ef4444; }
+    .done { background: #10b981; }
+    .dim { background: #cbd5e1; opacity: 0.6; }
+
+    .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; }
+    .status { font-weight: 600; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <h1>Algorithm Visualizer</h1>
+
+  <div class="panel controls">
+    <label>Algorithm
+      <select id="algo">
+        <option value="bubble">Bubble Sort</option>
+        <option value="merge">Merge Sort</option>
+        <option value="quick">Quick Sort</option>
+        <option value="linear">Linear Search</option>
+        <option value="binary">Binary Search</option>
+      </select>
+    </label>
+
+    <label>Size: <span id="sizeVal">25</span>
+      <input type="range" id="size" min="10" max="50" value="25">
+    </label>
+
+    <label id="targetBox" class="hidden">Target
+      <input type="number" id="target" value="42">
+    </label>
+
+    <button id="newArr">New Array</button>
+    <button id="start" class="primary">Start</button>
+    <button id="reset" disabled>Reset</button>
+  </div>
+
+  <div class="panel">
+    <div id="status" class="status">Ready</div>
+    <div id="bars" class="bars"></div>
+  </div>
+
+  <div class="panel meta">
+    <div>
+      Comparisons: <strong id="comps">0</strong> |
+      Swaps/Writes: <strong id="swaps">0</strong> |
+      Complexity: <strong id="complexity"></strong>
+    </div>
+    <div id="desc"></div>
+  </div>
+</div>
+
+<script>
+const INFO = {
+  bubble: { c: 'Ω(n) / Θ(n²) / O(n²)', d: 'Compares adjacent items and swaps out-of-order pairs.' },
+  merge:  { c: 'Ω(n log n) / Θ(n log n) / O(n log n)', d: 'Splits array recursively and merges sorted halves.' },
+  quick:  { c: 'Ω(n log n) / Θ(n log n) / O(n²)', d: 'Partitions around a pivot and sorts subarrays.' },
+  linear: { c: 'Ω(1) / Θ(n) / O(n)', d: 'Checks elements one by one until target is found.' },
+  binary: { c: 'Ω(1) / Θ(log n) / O(log n)', d: 'Halves search range each step on a sorted array.' }
+};
+
+const $ = (id) => document.getElementById(id);
+let arr = [], initial = [], comps = 0, swaps = 0, runId = 0, running = false;
+
+const sleep = (ms, id) => new Promise((res, rej) => {
+  setTimeout(() => (id === runId ? res() : rej()), ms);
+});
+
+function updateStats(text) {
+  $('comps').textContent = comps;
+  $('swaps').textContent = swaps;
+  if (text) $('status').textContent = text;
+}
+
+function render(hl = {}) {
+  const { compare = [], swap = [], done = [], dim = [] } = hl;
+  const showNums = arr.length <= 30;
+  $('bars').innerHTML = arr.map((v, i) => {
+    const cls = swap.includes(i) ? 'swap'
+      : compare.includes(i) ? 'compare'
+      : done.includes(i) ? 'done'
+      : dim.includes(i) ? 'dim' : '';
+    return `<div class="bar-wrap">
+      ${showNums ? `<span class="bar-num">${v}</span>` : ''}
+      <div class="bar ${cls}" style="height:${v}%"></div>
+    </div>`;
+  }).join('');
+}
+
+function prepareArray(keepSame = false) {
+  runId++;
+  setRunning(false);
+  if (!keepSame) {
+    arr = Array.from({ length: +$('size').value }, () => Math.floor(Math.random() * 87) + 12);
+    initial = [...arr];
+    $('target').value = arr[Math.floor(Math.random() * arr.length)];
+  } else {
+    arr = [...initial];
+  }
+  if ($('algo').value === 'binary') arr.sort((a, b) => a - b);
+  comps = swaps = 0;
+  updateStats('Ready');
+  render();
+}
+
+function setRunning(state) {
+  running = state;
+  ['algo', 'size', 'target', 'newArr', 'start'].forEach(id => $(id).disabled = state);
+  $('reset').disabled = !state && arr.join() === initial.join();
+}
+
+function updateAlgoMeta() {
+  const algo = $('algo').value;
+  $('complexity').textContent = INFO[algo].c;
+  $('desc').textContent = INFO[algo].d;
+  $('targetBox').classList.toggle('hidden', algo !== 'linear' && algo !== 'binary');
+}
+
+async function bubbleSort(id) {
+  const done = [];
+  for (let i = 0; i < arr.length - 1; i++) {
+    let swapped = false;
+    for (let j = 0; j < arr.length - i - 1; j++) {
+      comps++;
+      updateStats(`Comparing ${arr[j]} and ${arr[j + 1]}`);
+      render({ compare: [j, j + 1], done });
+      await sleep(110, id);
+      if (arr[j] > arr[j + 1]) {
+        [arr[j], arr[j + 1]] = [arr[j + 1], arr[j]];
+        swaps++;
+        swapped = true;
+        updateStats(`Swapping ${arr[j]} and ${arr[j + 1]}`);
+        render({ swap: [j, j + 1], done });
+        await sleep(110, id);
+      }
+    }
+    done.push(arr.length - 1 - i);
+    if (!swapped) break;
+  }
+  render({ done: arr.map((_, i) => i) });
+  updateStats('Done');
+}
+
+async function mergeSort(id) {
+  async function merge(l, m, r) {
+    const left = arr.slice(l, m + 1), right = arr.slice(m + 1, r + 1);
+    let i = 0, j = 0, k = l;
+    while (i < left.length && j < right.length) {
+      comps++;
+      render({ compare: [l + i, m + 1 + j] });
+      await sleep(110, id);
+      arr[k++] = left[i] <= right[j] ? left[i++] : right[j++];
+      swaps++;
+      render({ swap: [k - 1] });
+      await sleep(110, id);
+    }
+    while (i < left.length) { arr[k++] = left[i++]; swaps++; render({ swap: [k - 1] }); await sleep(110, id); }
+    while (j < right.length) { arr[k++] = right[j++]; swaps++; render({ swap: [k - 1] }); await sleep(110, id); }
+  }
+  async function sort(l, r) {
+    if (l >= r) return;
+    const m = (l + r) >> 1;
+    await sort(l, m);
+    await sort(m + 1, r);
+    await merge(l, m, r);
+  }
+  await sort(0, arr.length - 1);
+  render({ done: arr.map((_, i) => i) });
+  updateStats('Done');
+}
+
+async function quickSort(id) {
+  const done = new Set();
+  async function partition(l, r) {
+    const pivot = arr[r];
+    let i = l - 1;
+    for (let j = l; j < r; j++) {
+      comps++;
+      render({ compare: [j], swap: [r], done: [...done] });
+      await sleep(110, id);
+      if (arr[j] < pivot) {
+        i++;
+        if (i !== j) {
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+          swaps++;
+          render({ swap: [i, j, r], done: [...done] });
+          await sleep(110, id);
+        }
+      }
+    }
+    if (i + 1 !== r) { [arr[i + 1], arr[r]] = [arr[r], arr[i + 1]]; swaps++; }
+    done.add(i + 1);
+    render({ swap: [i + 1], done: [...done] });
+    await sleep(110, id);
+    return i + 1;
+  }
+  async function sort(l, r) {
+    if (l < r) {
+      const p = await partition(l, r);
+      await sort(l, p - 1);
+      await sort(p + 1, r);
+    } else if (l === r) done.add(l);
+  }
+  await sort(0, arr.length - 1);
+  render({ done: arr.map((_, i) => i) });
+  updateStats('Done');
+}
+
+async function linearSearch(id) {
+  const target = +$('target').value, dim = [];
+  for (let i = 0; i < arr.length; i++) {
+    comps++;
+    updateStats(`Checking index ${i} (${arr[i]})`);
+    render({ compare: [i], dim });
+    await sleep(300, id);
+    if (arr[i] === target) {
+      render({ done: [i], dim });
+      return updateStats(`Found ${target} at index ${i}`);
+    }
+    dim.push(i);
+  }
+  render({ dim });
+  updateStats(`${target} not found`);
+}
+
+async function binarySearch(id) {
+  const target = +$('target').value;
+  let l = 0, r = arr.length - 1;
+  const getDim = () => arr.map((_, i) => i).filter(i => i < l || i > r);
+
+  while (l <= r) {
+    const m = (l + r) >> 1;
+    comps++;
+    updateStats(`Low=${l}, Mid=${m} (${arr[m]}), High=${r}`);
+    render({ compare: [m], dim: getDim() });
+    await sleep(320, id);
+    if (arr[m] === target) {
+      render({ done: [m], dim: getDim().filter(i => i !== m) });
+      return updateStats(`Found ${target} at index ${m}`);
+    }
+    if (arr[m] < target) l = m + 1; else r = m - 1;
+    render({ dim: getDim() });
+    await sleep(250, id);
+  }
+  render({ dim: arr.map((_, i) => i) });
+  updateStats(`${target} not found`);
+}
+
+$('algo').onchange = () => { updateAlgoMeta(); prepareArray(true); };
+$('size').oninput = () => { $('sizeVal').textContent = $('size').value; prepareArray(false); };
+$('newArr').onclick = () => prepareArray(false);
+$('reset').onclick = () => prepareArray(true);
+$('start').onclick = async () => {
+  if (running) return;
+  prepareArray(true);
+  const id = ++runId;
+  setRunning(true);
+  try {
+    await ({ bubble: bubbleSort, merge: mergeSort, quick: quickSort, linear: linearSearch, binary: binarySearch })[$('algo').value](id);
+  } catch {}
+  setRunning(false);
+};
+
+updateAlgoMeta();
+prepareArray(false);
+</script>
+</body>
+</html>
