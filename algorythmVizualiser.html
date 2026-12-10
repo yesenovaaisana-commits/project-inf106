@@ -37,7 +37,6 @@
     <label>Algorithm
       <select id="algo">
         <option value="bubble">Bubble Sort</option>
-        <option value="merge">Merge Sort</option>
         <option value="quick">Quick Sort</option>
         <option value="linear">Linear Search</option>
         <option value="binary">Binary Search</option>
@@ -163,34 +162,6 @@ async function bubbleSort(id) {
   updateStats('Done');
 }
 
-async function mergeSort(id) {
-  async function merge(l, m, r) {
-    const left = arr.slice(l, m + 1), right = arr.slice(m + 1, r + 1);
-    let i = 0, j = 0, k = l;
-    while (i < left.length && j < right.length) {
-      comps++;
-      render({ compare: [l + i, m + 1 + j] });
-      await sleep(110, id);
-      arr[k++] = left[i] <= right[j] ? left[i++] : right[j++];
-      swaps++;
-      render({ swap: [k - 1] });
-      await sleep(110, id);
-    }
-    while (i < left.length) { arr[k++] = left[i++]; swaps++; render({ swap: [k - 1] }); await sleep(110, id); }
-    while (j < right.length) { arr[k++] = right[j++]; swaps++; render({ swap: [k - 1] }); await sleep(110, id); }
-  }
-  async function sort(l, r) {
-    if (l >= r) return;
-    const m = (l + r) >> 1;
-    await sort(l, m);
-    await sort(m + 1, r);
-    await merge(l, m, r);
-  }
-  await sort(0, arr.length - 1);
-  render({ done: arr.map((_, i) => i) });
-  updateStats('Done');
-}
-
 async function quickSort(id) {
   const done = new Set();
   async function partition(l, r) {
@@ -278,7 +249,7 @@ $('start').onclick = async () => {
   const id = ++runId;
   setRunning(true);
   try {
-    await ({ bubble: bubbleSort, merge: mergeSort, quick: quickSort, linear: linearSearch, binary: binarySearch })[$('algo').value](id);
+    await ({ bubble: bubbleSort, quick: quickSort, linear: linearSearch, binary: binarySearch })[$('algo').value](id);
   } catch {}
   setRunning(false);
 };
